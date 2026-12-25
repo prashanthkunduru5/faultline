@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Faultline | Prashanth Kunduru</title>
+<meta name="description" content="Watch a streaming pipeline lose or duplicate payments, one step at a time.">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#0b0b0b,#f4f4f4);--mute:light-dark(#5a5a5a,#a9a9a9);--line:light-dark(#d6d6d6,#383838);--soft:light-dark(#f1f1f1,#1b1b1b);--red:light-dark(#e4002b,#ff3d57)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.5 Archivo,Helvetica,Arial,sans-serif;border-top:12px solid var(--ink)}
+main{max-width:1240px;margin:auto;padding:16px max(5vw,16px) 60px}
+nav{display:flex;flex-wrap:wrap;gap:4px 24px;margin-bottom:26px}nav a{color:inherit;font-weight:600;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}nav a:first-child{font-weight:800;margin-right:auto}a:hover{color:var(--red)}
+h1,h2{font-weight:800;font-stretch:112%;line-height:1.06;letter-spacing:-.015em;margin:0;text-wrap:balance}h1{font-size:clamp(32px,4.6vw,52px);max-width:19ch}h2{font-size:clamp(22px,2.4vw,30px)}
+p{margin:14px 0 0;max-width:68ch}
+button,select{font:600 16px/1.2 Archivo,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);border:2px solid var(--ink);min-height:44px;padding:8px 14px;cursor:pointer}
+button:hover{background:var(--ink);color:var(--bg)}:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.pick{display:block;font-weight:700;margin:30px 0 22px}.pick select{display:block;width:100%;max-width:720px;margin-top:8px}
+.case{border-top:3px solid var(--ink);padding-top:18px}
+.bad{color:var(--red);font-weight:700}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:20px}.ctl input{flex:1 1 220px;height:44px;accent-color:var(--red)}
+.now{font-weight:700;font-size:19px;min-height:3em;margin-top:14px}.now.hot{color:var(--red)}
+.flow{display:grid;grid-template-columns:1.15fr 1.1fr 1.2fr .9fr 1.15fr;gap:14px}
+.col{border-top:3px solid var(--ink);padding-top:10px}.col>b{display:block;margin-bottom:8px}.col.act{border-color:var(--red)}.col.act>b{color:var(--red)}
+.sub{font-size:14px;color:var(--mute);margin:10px 0 5px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;min-height:30px}
+.chip{background:var(--soft);font-size:14px;line-height:1.2;padding:6px 8px;font-variant-numeric:tabular-nums}.chip.done{background:var(--ink);color:var(--bg)}.chip.bar{background:none;border:2px solid var(--red);color:var(--red);padding:4px 6px}.chip.wm{background:none;color:var(--mute);padding:6px 1px}.chip.dup{background:var(--red);color:light-dark(#fff,#0e0e0e)}
+.none{font-size:14px;color:var(--mute)}
+@media(max-width:900px){.flow{grid-template-columns:minmax(0,1fr)}.now{min-height:4.6em}}
+</style>
+</head>
+<body><main>
+<nav><a href="https://prashanthkunduru5.github.io/">Prashanth Kunduru</a><a href="https://github.com/prashanthkunduru5/faultline">Code on GitHub</a></nav>
+<h1>The job says success. The data is wrong.</h1>
+<p>Faultline runs a small streaming pipeline thousands of times with random timing, crashes and lost replies. When data goes missing or gets counted twice, it shrinks that run to a short example you can step through.</p>
+<p id="ok"></p>
+<label class="pick">Choose a bug to replay<select id="bug"></select></label>
+<section class="case">
+<h2 id="about"></h2><p id="found"></p><p class="bad" id="probs"></p>
+<div class="ctl"><button id="back">Back</button><button id="next">Next</button><button id="play">Play</button><input id="at" type="range" min="0" aria-label="Step"><span id="count"></span><button id="cause">Jump to the cause</button></div>
+<p class="now" id="now" aria-live="polite"></p>
+<div class="flow" id="flow"></div>
+<p class="none">A dot is a clock update. A red outline is a checkpoint barrier. All payments are made up.</p>
+</section>
+</main>
+<script>
+const D=__DATA__,$=i=>document.getElementById(i);let F,i=0,timer=0;
+const chip=(t,c='')=>`<span class="chip ${c}">${t}</span>`,row=r=>`${r[0]}@${r[1]} $${r[2]}`,or=(h,t)=>h||`<span class="none">${t}</span>`,
+sub=(t,h)=>`<div class="sub">${t}</div><div class="chips">${h}</div>`,
+place={read:0,barrier:1,time:2,add:2,skip:2,drop:2,close:2,snapshot:3,complete:3,cleanup:3,checkpoint:3,commit:4,fault:-1};
+const cause=()=>{const k=F.trace.map(s=>s.kind);for(const n of['cleanup','drop','fault'])if(k.lastIndexOf(n)>=0)return k.lastIndexOf(n);const c=k.lastIndexOf('add');return c<0?0:c};
+function draw(){
+ const s=F.trace[i],seen={};
+ $('at').value=i;$('count').textContent=`Step ${i+1} of ${F.trace.length}`;
+ $('now').textContent=s.text;$('now').className='now'+(['fault','drop','cleanup'].includes(s.kind)?' hot':'');
+ const cols=[
+  ['Source log',F.logs.map((l,p)=>sub(`Partition ${p}`,or(l.map((e,n)=>chip(`${e[0]} ${e[1]} $${e[2]}`,n<s.offsets[p]?'done':'')).join(''),'no payments'))).join('')],
+  ['On the way',s.channels.map(c=>sub(`Partition ${c[0]} to aggregator ${c[1]}`,or(c[2].map(m=>m==='|'?chip('barrier','bar'):m==='.'?chip('·','wm'):chip(m)).join(''),'empty'))).join('')],
+  ['Aggregators',s.aggs.map((a,n)=>sub(`Aggregator ${n}${a.paused.length?`, partition ${a.paused.join(', ')} paused`:''}`,or(a.sums.map(r=>chip(row(r))).join('')+a.ready.map(r=>chip(row(r)+' closed','done')).join(''),'no open windows'))).join('')],
+  ['Waiting to commit',sub('Staged files',or(s.waiting.map(f=>chip(f)).join(''),'nothing'))],
+  ['Table',sub('Rows a reader can see',or(s.table.flat().map(r=>{const k=r[0]+r[1],d=seen[k];seen[k]=1;return chip(row(r),d?'dup':'done')}).join(''),'empty'))]];
+ $('flow').innerHTML=cols.map((c,n)=>`<div class="col ${place[s.kind]===n?'act':''}"><b>${c[0]}</b>${c[1]}</div>`).join('');
+}
+const stop=()=>{clearInterval(timer);timer=0;$('play').textContent='Play'},go=n=>{i=Math.max(0,Math.min(F.trace.length-1,n));draw()};
+function load(n){stop();F=D.failures[n];$('about').textContent=F.about;$('found').textContent=`Found on random run ${F.found.toLocaleString('en-US')}, then shrunk from ${F.before} steps to ${F.trace.length}.`;
+ $('probs').innerHTML='Result: '+F.problems.map(p=>p[1]).join('<br>');$('at').max=F.trace.length-1;go(0)}
+$('ok').textContent=`The correct version passed all ${D.runs.toLocaleString('en-US')} random runs. Each version below has one deliberate bug.`;
+$('bug').innerHTML=D.failures.map((f,n)=>`<option value="${n}">${f.about}</option>`).join('');
+$('bug').onchange=e=>load(+e.target.value);$('back').onclick=()=>{stop();go(i-1)};$('next').onclick=()=>{stop();go(i+1)};$('at').oninput=e=>{stop();go(+e.target.value)};$('cause').onclick=()=>{stop();go(cause())};
+$('play').onclick=()=>{if(timer)return stop();if(i===F.trace.length-1)go(0);$('play').textContent='Pause';timer=setInterval(()=>{i<F.trace.length-1?go(i+1):stop()},900)};
+load(0);
+</script>
+</body></html>
